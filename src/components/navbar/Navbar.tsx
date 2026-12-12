@@ -13,6 +13,8 @@ import {
   GraduationCap,
   Pencil,
   Trash2,
+  ShieldCheck,
+  LogIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -31,8 +33,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { User, Project } from "@/types/database.types";
+import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
 import { getInitials } from "@/lib/utils";
+import { getSafeMediaSrc } from "@/lib/security";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { AuthModal } from "@/components/auth/AuthModal";
 
 interface NavbarProps {
   isConfigured: boolean;
@@ -47,6 +52,8 @@ interface NavbarProps {
   currentSection?: "board" | "education";
   onSectionChange?: (section: "board" | "education") => void;
   educationalMaterialsCount?: number;
+  authUser?: SupabaseAuthUser | null;
+  onAuthChanged?: () => void;
 }
 
 export function Navbar({
@@ -62,10 +69,13 @@ export function Navbar({
   currentSection = "board",
   onSectionChange,
   educationalMaterialsCount,
+  authUser = null,
+  onAuthChanged,
 }: NavbarProps) {
   const currentProject =
     selectedProjectId !== "all" ? projects.find((p) => p.id === selectedProjectId) : null;
   const [isDbModalOpen, setIsDbModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const envSampleText = `NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co\nNEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGci...`;
@@ -237,6 +247,38 @@ export function Navbar({
               />
             </button>
 
+            {/* Supabase Auth Session Button (when Supabase is configured) */}
+            {isConfigured && (
+              <button
+                type="button"
+                onClick={() => setIsAuthModalOpen(true)}
+                className={`flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
+                  authUser
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+                    : "border-border/70 bg-muted/30 text-muted-foreground hover:text-foreground hover:bg-muted/70"
+                }`}
+                title={
+                  authUser
+                    ? `Signed in as ${authUser.email} • Click to manage session`
+                    : "Sign in with Supabase Auth"
+                }
+              >
+                {authUser ? (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden sm:inline max-w-[110px] truncate">
+                      {authUser.email?.split("@")[0]}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Sign In</span>
+                  </>
+                )}
+              </button>
+            )}
+
             {/* Theme Toggle Button */}
             <ThemeToggle />
 
@@ -248,7 +290,9 @@ export function Navbar({
                   className="h-8 w-8 ring-2 ring-background transition-transform hover:scale-110 hover:z-10"
                   title={user.Name}
                 >
-                  {user.avatar_url && <AvatarImage src={user.avatar_url} />}
+                  {user.avatar_url && getSafeMediaSrc(user.avatar_url) && (
+                    <AvatarImage src={getSafeMediaSrc(user.avatar_url)} />
+                  )}
                   <AvatarFallback className="text-[10px] bg-slate-200 dark:bg-slate-700">
                     {getInitials(user.Name)}
                   </AvatarFallback>
@@ -350,6 +394,13 @@ export function Navbar({
           </div>
         </DialogContent>
       </Dialog>
+      {/* Supabase Auth Sign-In / Session Modal */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        authUser={authUser}
+        onAuthChanged={onAuthChanged}
+      />
     </>
   );
 }

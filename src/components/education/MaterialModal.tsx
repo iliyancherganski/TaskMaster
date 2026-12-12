@@ -26,6 +26,7 @@ import {
   MaterialType,
 } from "@/types/database.types";
 import { validateMediaUrl } from "@/lib/media-utils";
+import { normalizeExternalUrl } from "@/lib/security";
 import {
   Video,
   GraduationCap,
@@ -174,9 +175,13 @@ export function MaterialModal({
     try {
       let finalUrl = url.trim() || null;
       if (finalUrl) {
-        if (!finalUrl.startsWith("http://") && !finalUrl.startsWith("https://") && !finalUrl.startsWith("mailto:")) {
-          finalUrl = `https://${finalUrl}`;
+        const normalized = normalizeExternalUrl(finalUrl);
+        if (!normalized.url) {
+          setError(normalized.error || "Please enter a valid http:// or https:// URL.");
+          setIsSubmitting(false);
+          return;
         }
+        finalUrl = normalized.url;
         const low = finalUrl.toLowerCase();
         if (low.includes("youtube.com") || low.includes("youtu.be")) {
           const validated = validateMediaUrl(finalUrl);

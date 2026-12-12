@@ -3,8 +3,8 @@ import { cookies } from "next/headers";
 import { Database } from "@/types/database.types";
 import { sanitizeSupabaseUrl } from "./client";
 
-export function createClient() {
-  const cookieStore = cookies();
+export async function createClient() {
+  const cookieStore = await cookies();
 
   const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseUrl =

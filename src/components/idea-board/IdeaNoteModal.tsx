@@ -39,6 +39,7 @@ import {
   getPaperColorVariations,
 } from "./PushPin";
 import { uploadIdeaAttachment } from "@/lib/idea-board-storage";
+import { normalizeExternalUrl, validateUploadFile } from "@/lib/security";
 
 interface IdeaNoteModalProps {
   isOpen: boolean;
@@ -86,6 +87,7 @@ export function IdeaNoteModal({
   const [taskId, setTaskId] = useState<string>("");
   const [color, setColor] = useState<IdeaPaperColor>("yellow");
   const [pinColor, setPinColor] = useState<IdeaPinColor>("red");
+  const [formError, setFormError] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -109,6 +111,8 @@ export function IdeaNoteModal({
       setPinColor("red");
     }
 
+    setFormError(null);
+
     if (isOpen) {
       const timer = setTimeout(() => {
         titleInputRef.current?.focus();
@@ -122,6 +126,14 @@ export function IdeaNoteModal({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    const validation = validateUploadFile(file);
+    if (!validation.valid) {
+      setFormError(validation.error || "File upload rejected.");
+      e.target.value = "";
+      return;
+    }
+
+    setFormError(null);
     setFileName(file.name);
     if (!title) setTitle(file.name.replace(/\.[^/.]+$/, ""));
 
@@ -130,9 +142,14 @@ export function IdeaNoteModal({
     setFileUrl(previewUrl);
 
     // Upload to Supabase Storage (or persistent storage) in background
-    uploadIdeaAttachment(file).then((persistentUrl) => {
-      setFileUrl(persistentUrl);
-    });
+    uploadIdeaAttachment(file)
+      .then((persistentUrl) => {
+        setFileUrl(persistentUrl);
+      })
+      .catch((err: any) => {
+        setFormError(err?.message || "Failed to upload attachment.");
+        setFileUrl("");
+      });
 
     if (file.type.startsWith("image/")) {
       setType("image");
@@ -153,12 +170,26 @@ export function IdeaNoteModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+
+    let sanitizedFileUrl: string | null = null;
+    if (fileUrl.trim() && type !== "text" && type !== "task") {
+      const normalized = normalizeExternalUrl(fileUrl.trim(), {
+        allowBlob: true,
+        allowDataImage: true,
+      });
+      if (!normalized.url) {
+        setFormError(normalized.error || "Please enter a valid http:// or https:// URL.");
+        return;
+      }
+      sanitizedFileUrl = normalized.url;
+    }
 
     onSave({
       type,
       title: title.trim(),
       content: content.trim(),
-      file_url: fileUrl.trim() || null,
+      file_url: sanitizedFileUrl,
       file_name: fileName.trim() || null,
       task_id: type === "task" && taskId ? taskId : null,
       color,
@@ -286,6 +317,9 @@ export function IdeaNoteModal({
                         </span>
                       )}
                     </div>
+                  )}
+                  {formError && (
+                    <p className="text-xs font-medium text-destructive">{formError}</p>
                   )}
                 </>
               )}

@@ -55,6 +55,11 @@ import {
   isDirectImageUrl,
   decodeURIComponentSafe,
 } from "@/lib/media-utils";
+import {
+  getSafeHref,
+  getSafeMediaSrc,
+  getSafeCssBackgroundUrl,
+} from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -194,7 +199,9 @@ function SortableImageCard({
     transition,
   };
 
-  const fileUrl = resource.files?.[0]?.Url || "";
+  const rawFileUrl = resource.files?.[0]?.Url || "";
+  const fileUrl = getSafeMediaSrc(rawFileUrl);
+  const safeHref = getSafeHref(rawFileUrl);
 
   return (
     <div
@@ -269,7 +276,7 @@ function SortableImageCard({
 
         {/* Open Original Link */}
         <a
-          href={fileUrl}
+          href={safeHref}
           target="_blank"
           rel="noopener noreferrer"
           className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
@@ -383,7 +390,7 @@ function SortableImageCard({
               left: `${zoomPos.boxX}px`,
               top: `${zoomPos.boxY}px`,
               transform: "translate(-50%, -50%)",
-              backgroundImage: `url(${fileUrl})`,
+              backgroundImage: getSafeCssBackgroundUrl(rawFileUrl),
               backgroundRepeat: "no-repeat",
               backgroundSize: `${zoomScale * 100}%`,
               backgroundPosition: `${zoomPos.percentX}% ${zoomPos.percentY}%`,
@@ -453,8 +460,10 @@ function VideoCard({
     setDescText(resource.description || "");
   }, [resource.description]);
 
-  const fileUrl = resource.files?.[0]?.Url || "";
-  const mediaInfo = validateMediaUrl(fileUrl);
+  const rawVideoUrl = resource.files?.[0]?.Url || "";
+  const fileUrl = getSafeMediaSrc(rawVideoUrl);
+  const safeVideoHref = getSafeHref(rawVideoUrl);
+  const mediaInfo = validateMediaUrl(rawVideoUrl);
   const ytId = extractYouTubeId(fileUrl);
   const vimeoId = extractVimeoId(fileUrl);
   const isDirect = isDirectVideoUrl(fileUrl) || /\.(mp4|webm|ogg|mov|m4v|avi|mkv|wmv|flv|m3u8|mpg|mpeg)/i.test(resource.name);
@@ -560,9 +569,9 @@ function VideoCard({
           </button>
 
           {/* Open Original */}
-          {fileUrl && (
+          {safeVideoHref !== "#" && (
             <a
-              href={fileUrl}
+              href={safeVideoHref}
               target="_blank"
               rel="noopener noreferrer"
               className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
@@ -689,7 +698,7 @@ function VideoCard({
                 <AlertTriangle className="h-8 w-8 text-amber-500 mb-2" />
                 <p>Unable to load video player for this URL directly.</p>
                 <a
-                  href={fileUrl}
+                  href={safeVideoHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 inline-flex items-center gap-1 text-primary hover:underline font-semibold"
@@ -1141,7 +1150,7 @@ export function FileUploader({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0 ml-3">
-                    {fileUrl && (
+                    {fileUrl && getSafeHref(fileUrl) !== "#" && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -1149,7 +1158,7 @@ export function FileUploader({
                         className="h-8 w-8 text-muted-foreground hover:text-foreground cursor-pointer"
                         asChild
                       >
-                        <a href={fileUrl} target="_blank" rel="noopener noreferrer" title="Open file">
+                        <a href={getSafeHref(fileUrl)} target="_blank" rel="noopener noreferrer" title="Open file">
                           <ExternalLink className="h-4 w-4" />
                         </a>
                       </Button>
@@ -1271,7 +1280,7 @@ export function FileUploader({
               <span className="text-sm font-semibold truncate max-w-md">{previewMedia.name}</span>
               <div className="flex items-center gap-2">
                 <Button variant="ghost" size="sm" asChild className="h-8 text-xs">
-                  <a href={previewMedia.url} target="_blank" rel="noopener noreferrer">
+                  <a href={getSafeHref(previewMedia.url)} target="_blank" rel="noopener noreferrer">
                     <ExternalLink className="h-3.5 w-3.5 mr-1" /> Open Original
                   </a>
                 </Button>
@@ -1287,7 +1296,7 @@ export function FileUploader({
             <div className="p-3 flex items-center justify-center max-h-[75vh] overflow-auto">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={previewMedia.url}
+                src={getSafeMediaSrc(previewMedia.url)}
                 alt={previewMedia.name}
                 className="max-h-[70vh] w-auto object-contain rounded-xl shadow-md"
               />

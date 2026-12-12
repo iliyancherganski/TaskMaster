@@ -1,5 +1,10 @@
 import { supabase, isSupabaseConfigured } from "./client";
 import {
+  validateUploadFile,
+  buildSafeStoragePath,
+  normalizeExternalUrl,
+} from "@/lib/security";
+import {
   Status,
   Project,
   TaskType,
@@ -394,7 +399,6 @@ const INITIAL_DEMO_USERS: User[] = [
     id: "user-1",
     Name: "Sarah Connor",
     email: "sarah@taskmaster.dev",
-    password: null,
     avatar_url:
       "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='%23ec4899'/><text x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-weight='bold' font-size='24' fill='%23fff'>SC</text></svg>",
     created_at: new Date().toISOString(),
@@ -404,7 +408,6 @@ const INITIAL_DEMO_USERS: User[] = [
     id: "user-2",
     Name: "Alex Rivera",
     email: "alex@taskmaster.dev",
-    password: null,
     avatar_url:
       "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='%233b82f6'/><text x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-weight='bold' font-size='24' fill='%23fff'>AR</text></svg>",
     created_at: new Date().toISOString(),
@@ -414,7 +417,6 @@ const INITIAL_DEMO_USERS: User[] = [
     id: "user-3",
     Name: "Elena Rostova",
     email: "elena@taskmaster.dev",
-    password: null,
     avatar_url:
       "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='32' fill='%2310b981'/><text x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-weight='bold' font-size='24' fill='%23fff'>ER</text></svg>",
     created_at: new Date().toISOString(),
@@ -766,10 +768,10 @@ export async function fetchBoardData(): Promise<{
     }
     const softwaresMap = new Map(softwares.map((s) => [s.id, s]));
 
-    // 4. Fetch users
+    // 4. Fetch users (explicitly excluding any legacy sensitive columns)
     const { data: rawUsers, error: usersErr } = await supabase
       .from("Users")
-      .select("*")
+      .select("id, Name, email, avatar_url, created_at, updated_at")
       .order("Name", { ascending: true });
     if (usersErr) throw usersErr;
     const users = (rawUsers || []) as User[];
@@ -1112,7 +1114,9 @@ export async function createTask(formData: TaskFormData): Promise<TaskWithDetail
   }
 
   const { data: taskTypes } = await supabase.from("TaskTypes").select("*");
-  const { data: users } = await supabase.from("Users").select("*");
+  const { data: users } = await supabase
+    .from("Users")
+    .select("id, Name, email, avatar_url, created_at, updated_at");
   let softwares: Software[] = [];
   try {
     const { data: softData } = await supabase.from("Softwares").select("*");
@@ -1618,6 +1622,11 @@ export async function uploadTaskAttachment(
   resourceName?: string,
   description?: string | null
 ): Promise<ResourceWithFiles> {
+  const fileCheck = validateUploadFile(file);
+  if (!fileCheck.valid) {
+    throw new Error(fileCheck.error || "File upload rejected for security reasons.");
+  }
+
   const desc = description?.trim() || null;
   if (!isSupabaseConfigured) {
     const mockUrl = URL.createObjectURL(file);
@@ -1650,9 +1659,8 @@ export async function uploadTaskAttachment(
     return mockResource;
   }
 
-  // 1. Upload to Supabase Storage bucket 'task-attachments'
-  const fileExt = file.name.split(".").pop();
-  const filePath = `${taskId}/${Date.now()}-${Math.random().toString(36).substring(2)}.${fileExt}`;
+  // 1. Upload to Supabase Storage bucket 'task-attachments' using cryptographic UUID & sanitized extension
+  const filePath = buildSafeStoragePath(taskId, file.name);
 
   const { error: uploadError } = await supabase.storage
     .from("task-attachments")
@@ -1704,6 +1712,11 @@ export async function addMediaLinkAttachment(
   resourceName?: string,
   description?: string | null
 ): Promise<ResourceWithFiles> {
+  const normalized = normalizeExternalUrl(url, { allowBlob: true, allowDataImage: true });
+  if (!normalized.url) {
+    throw new Error(normalized.error || "Invalid or unsafe media link URL.");
+  }
+  const safeUrl = normalized.url;
   const name = resourceName?.trim() || "Web Media";
   const desc = description?.trim() || null;
 
@@ -1717,7 +1730,7 @@ export async function addMediaLinkAttachment(
       files: [
         {
           id: "file-url-" + Date.now(),
-          Url: url,
+          Url: safeUrl,
           Resource_Id: "res-url-" + Date.now(),
           created_at: new Date().toISOString(),
         },
@@ -1752,7 +1765,7 @@ export async function addMediaLinkAttachment(
   const { data: fileData, error: fileErr } = await supabase
     .from("Files")
     .insert({
-      Url: url,
+      Url: safeUrl,
       Resource_Id: resData.id,
     })
     .select()
@@ -2388,10 +2401,19 @@ export async function createEducationalMaterial(data: {
   is_favorite?: boolean;
   estimated_duration?: string | null;
 }): Promise<EducationalMaterial> {
+  let safeMaterialUrl: string | null = null;
+  if (data.url?.trim()) {
+    const normalized = normalizeExternalUrl(data.url.trim());
+    if (!normalized.url) {
+      throw new Error(normalized.error || "Invalid or unsafe educational material URL.");
+    }
+    safeMaterialUrl = normalized.url;
+  }
+
   const newMat: EducationalMaterial = {
     id: "mat-" + Date.now(),
     title: data.title.trim(),
-    url: data.url?.trim() || null,
+    url: safeMaterialUrl,
     type: data.type || "website",
     description: data.description || null,
     group_id: data.group_id || null,
@@ -2436,6 +2458,16 @@ export async function updateEducationalMaterial(
   id: string,
   data: Partial<EducationalMaterialUpdate>
 ): Promise<EducationalMaterial> {
+  if (data.url !== undefined && data.url !== null && data.url.trim() !== "") {
+    const normalized = normalizeExternalUrl(data.url.trim());
+    if (!normalized.url) {
+      throw new Error(normalized.error || "Invalid or unsafe educational material URL.");
+    }
+    data = { ...data, url: normalized.url };
+  } else if (data.url !== undefined) {
+    data = { ...data, url: null };
+  }
+
   let updatedMat: EducationalMaterial | null = null;
   demoEducationalMaterialsState = demoEducationalMaterialsState.map((m) => {
     if (m.id === id) {

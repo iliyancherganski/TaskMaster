@@ -90,36 +90,61 @@ ALTER TABLE public."IdeaBoards" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."IdeaNotes" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."IdeaStrings" ENABLE ROW LEVEL SECURITY;
 
--- 6. Team Access Policies (Full access for team collaboration)
+-- 6. Team Access Policies (Authenticated team access)
 DROP POLICY IF EXISTS "Team access IdeaBoards" ON public."IdeaBoards";
-CREATE POLICY "Team access IdeaBoards" ON public."IdeaBoards" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access IdeaBoards" ON public."IdeaBoards"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Team access IdeaNotes" ON public."IdeaNotes";
-CREATE POLICY "Team access IdeaNotes" ON public."IdeaNotes" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access IdeaNotes" ON public."IdeaNotes"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Team access IdeaStrings" ON public."IdeaStrings";
-CREATE POLICY "Team access IdeaStrings" ON public."IdeaStrings" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access IdeaStrings" ON public."IdeaStrings"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
--- 7. Setup Storage Bucket for Idea Board Media / Attachments
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('idea-attachments', 'idea-attachments', true)
-ON CONFLICT (id) DO UPDATE SET public = true;
+-- 7. Setup Storage Bucket for Idea Board Media / Attachments (50 MB cap, safe MIME allowlist)
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'idea-attachments',
+    'idea-attachments',
+    true,
+    52428800,
+    ARRAY[
+        'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif',
+        'video/mp4', 'video/webm', 'video/ogg', 'video/quicktime',
+        'audio/mpeg', 'audio/wav', 'audio/ogg',
+        'application/pdf', 'text/plain', 'text/markdown', 'text/csv', 'application/json',
+        'application/zip', 'application/x-7z-compressed', 'application/vnd.rar',
+        'application/octet-stream'
+    ]
+)
+ON CONFLICT (id) DO UPDATE SET
+    public = true,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
 
 DROP POLICY IF EXISTS "Public idea attachments access" ON storage.objects;
-CREATE POLICY "Public idea attachments access" ON storage.objects
-    FOR SELECT USING (bucket_id = 'idea-attachments');
+DROP POLICY IF EXISTS "Authenticated idea attachments select" ON storage.objects;
+CREATE POLICY "Authenticated idea attachments select" ON storage.objects
+    FOR SELECT TO authenticated USING (bucket_id = 'idea-attachments' AND (select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public idea attachments upload" ON storage.objects;
-CREATE POLICY "Public idea attachments upload" ON storage.objects
-    FOR INSERT WITH CHECK (bucket_id = 'idea-attachments');
+DROP POLICY IF EXISTS "Authenticated idea attachments upload" ON storage.objects;
+CREATE POLICY "Authenticated idea attachments upload" ON storage.objects
+    FOR INSERT TO authenticated WITH CHECK (bucket_id = 'idea-attachments' AND (select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public idea attachments update" ON storage.objects;
-CREATE POLICY "Public idea attachments update" ON storage.objects
-    FOR UPDATE USING (bucket_id = 'idea-attachments');
+DROP POLICY IF EXISTS "Authenticated idea attachments update" ON storage.objects;
+CREATE POLICY "Authenticated idea attachments update" ON storage.objects
+    FOR UPDATE TO authenticated
+    USING (bucket_id = 'idea-attachments' AND (select auth.uid()) IS NOT NULL)
+    WITH CHECK (bucket_id = 'idea-attachments' AND (select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Public idea attachments delete" ON storage.objects;
-CREATE POLICY "Public idea attachments delete" ON storage.objects
-    FOR DELETE USING (bucket_id = 'idea-attachments');
+DROP POLICY IF EXISTS "Authenticated idea attachments delete" ON storage.objects;
+CREATE POLICY "Authenticated idea attachments delete" ON storage.objects
+    FOR DELETE TO authenticated USING (bucket_id = 'idea-attachments' AND (select auth.uid()) IS NOT NULL);
 
 -- 8. Seed Initial Demo Notes for the General Idea Board (project_id IS NULL)
 INSERT INTO public."IdeaNotes" (id, project_id, type, title, content, file_url, file_name, color, pin_color, x, y, width, rotation, z_index)

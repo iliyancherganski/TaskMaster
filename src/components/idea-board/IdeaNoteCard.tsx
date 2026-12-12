@@ -15,6 +15,7 @@ import {
   getPaperColorVariations,
 } from "./PushPin";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
+import { getSafeHref, getSafeMediaSrc } from "@/lib/security";
 import {
   ExternalLink,
   Play,
@@ -289,8 +290,13 @@ export function IdeaNoteCard({
     return () => cardEl.removeEventListener("wheel", handleCardWheel);
   }, []);
 
-  // Media detection
-  const fileUrl = note.file_url || "";
+  // Media detection (sanitized against unsafe schemes like javascript:)
+  const rawFileUrl = note.file_url || "";
+  const safeMediaUrl = getSafeMediaSrc(rawFileUrl);
+  const safeLinkHref = getSafeHref(rawFileUrl);
+  const fileUrl = note.type === "link" || note.type === "file"
+    ? (safeLinkHref !== "#" ? safeLinkHref : "")
+    : safeMediaUrl;
   const ytId = extractYouTubeId(fileUrl);
   const vimeoId = extractVimeoId(fileUrl);
   const isDirectVideo =
@@ -889,9 +895,9 @@ export function IdeaNoteCard({
                           <div className="p-3 text-center text-[10px] text-white">
                             <span>Preview not supported directly.</span>
                             <a
-                              href={fileUrl}
+                              href={safeLinkHref}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="underline text-sky-400 block mt-1"
                             >
                               Open Video
@@ -916,9 +922,9 @@ export function IdeaNoteCard({
                       <span className="text-[10px] text-muted-foreground block truncate">{fileUrl}</span>
                     </div>
                     <a
-                      href={fileUrl}
+                      href={safeLinkHref}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 text-muted-foreground hover:text-foreground shrink-0"
                       title="Open external link"
                     >

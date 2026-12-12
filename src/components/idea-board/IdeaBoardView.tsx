@@ -1482,7 +1482,13 @@ export function IdeaBoardView({
         e.preventDefault();
         const file = imageItem.getAsFile();
         if (file) {
-          const fileUrl = await uploadIdeaAttachment(file);
+          let fileUrl = "";
+          try {
+            fileUrl = await uploadIdeaAttachment(file);
+          } catch (err: any) {
+            alert(err?.message || "Failed to paste image attachment.");
+            return;
+          }
           const curMaxZ = Math.max(...boardData.notes.map((n) => n.z_index), 1);
           const newNote: IdeaNote = {
             id: generateIdeaId(),

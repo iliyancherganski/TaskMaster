@@ -57,7 +57,12 @@ import {
   getLinkedTaskIdsFromCache,
   fetchLinkedTaskIdsFromDb,
 } from "@/lib/idea-board-storage";
-import { Loader2 } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
+import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase/client";
+import { SupabaseAuthForm } from "@/components/auth/AuthModal";
+
+const REQUIRE_SUPABASE_AUTH = process.env.NEXT_PUBLIC_REQUIRE_AUTH === "true";
 
 export default function TaskMasterPage() {
   const [statuses, setStatuses] = useState<Status[]>([]);
@@ -69,6 +74,38 @@ export default function TaskMasterPage() {
   const [allTasks, setAllTasks] = useState<TaskWithDetails[]>([]);
   const [isConfigured, setIsConfigured] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [authUser, setAuthUser] = useState<SupabaseAuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(!isSupabaseConfigured);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setAuthChecked(true);
+      return;
+    }
+    let mounted = true;
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (mounted) {
+          setAuthUser(data.session?.user ?? null);
+          setAuthChecked(true);
+        }
+      })
+      .catch(() => {
+        if (mounted) setAuthChecked(true);
+      });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setAuthUser(session?.user ?? null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   // Active Section: Board (Kanban / Explorer) vs Learning Hub
   const [currentSection, setCurrentSection] = useState<"board" | "education">("board");
@@ -802,7 +839,7 @@ export default function TaskMasterPage() {
     await loadData();
   };
 
-  if (isLoading) {
+  if (isLoading || !authChecked) {
     return (
       <div className="flex h-screen w-full flex-col items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
@@ -820,6 +857,37 @@ export default function TaskMasterPage() {
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
             <span>Loading TaskMaster Board &amp; Hierarchy...</span>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (REQUIRE_SUPABASE_AUTH && isSupabaseConfigured && !authUser) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-background p-4">
+        <div className="w-full max-w-md rounded-2xl border border-border/80 bg-card p-6 shadow-xl space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="relative flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden bg-background border border-border/60 shrink-0">
+              <Image
+                src="/logo.png"
+                alt="TaskMaster Logo"
+                width={40}
+                height={40}
+                className="h-full w-full object-contain p-1"
+                priority
+              />
+            </div>
+            <div>
+              <h1 className="text-base font-bold tracking-tight text-foreground flex items-center gap-1.5">
+                <span>TaskMaster Workspace</span>
+                <ShieldCheck className="h-4 w-4 text-primary" />
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                Sign in with your team account to access projects and boards.
+              </p>
+            </div>
+          </div>
+          <SupabaseAuthForm onSuccess={() => loadData()} />
         </div>
       </div>
     );
@@ -847,6 +915,8 @@ export default function TaskMasterPage() {
         currentSection={currentSection}
         onSectionChange={setCurrentSection}
         educationalMaterialsCount={educationalMaterials.length}
+        authUser={authUser}
+        onAuthChanged={() => loadData()}
       />
 
       {/* Main Workspace */}

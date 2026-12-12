@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { getSafeHref } from "@/lib/security";
 import {
   Select,
   SelectContent,
@@ -495,9 +496,9 @@ export function AttachMaterialModal({
                       </div>
 
                       {/* Quick external link */}
-                      {m.url && (
+                      {m.url && getSafeHref(m.url) !== "#" && (
                         <a
-                          href={m.url}
+                          href={getSafeHref(m.url)}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}

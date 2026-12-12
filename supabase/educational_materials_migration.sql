@@ -68,18 +68,22 @@ ALTER TABLE public."StudyGroupConnections" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."EducationalMaterials" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."Tasks_EducationalMaterials" ENABLE ROW LEVEL SECURITY;
 
--- 7. Create RLS Policies (Full team collaborative access matching TaskMaster)
+-- 7. Create RLS Policies (Authenticated team access)
 DROP POLICY IF EXISTS "Team access StudyGroups" ON public."StudyGroups";
-CREATE POLICY "Team access StudyGroups" ON public."StudyGroups" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access StudyGroups" ON public."StudyGroups"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Team access StudyGroupConnections" ON public."StudyGroupConnections";
-CREATE POLICY "Team access StudyGroupConnections" ON public."StudyGroupConnections" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access StudyGroupConnections" ON public."StudyGroupConnections"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Team access EducationalMaterials" ON public."EducationalMaterials";
-CREATE POLICY "Team access EducationalMaterials" ON public."EducationalMaterials" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access EducationalMaterials" ON public."EducationalMaterials"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 DROP POLICY IF EXISTS "Team access Tasks_EducationalMaterials" ON public."Tasks_EducationalMaterials";
-CREATE POLICY "Team access Tasks_EducationalMaterials" ON public."Tasks_EducationalMaterials" FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Team access Tasks_EducationalMaterials" ON public."Tasks_EducationalMaterials"
+    FOR ALL TO authenticated USING ((select auth.uid()) IS NOT NULL) WITH CHECK ((select auth.uid()) IS NOT NULL);
 
 -- 8. Seed Initial Data (Study Groups, Subgroups, Cross-Connections, and Educational Materials)
 DO $$

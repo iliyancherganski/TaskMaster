@@ -28,6 +28,11 @@ import {
   isDirectVideoUrl,
   isDirectImageUrl,
 } from "@/lib/media-utils";
+import {
+  getSafeHref,
+  getSafeMediaSrc,
+  getSafeCssBackgroundUrl,
+} from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
@@ -50,7 +55,8 @@ export function TaskAttachmentItemView({
   onUpdateSize,
   className = "",
 }: TaskAttachmentItemViewProps) {
-  const fileUrl = resource.files?.[0]?.Url || "";
+  const rawUrl = resource.files?.[0]?.Url || "";
+  const fileUrl = getSafeMediaSrc(rawUrl);
 
   const isImage =
     isDirectImageUrl(fileUrl) ||
@@ -643,7 +649,7 @@ function ImageAttachmentItem({
               left: `${zoomPos.boxX}px`,
               top: `${zoomPos.boxY}px`,
               transform: "translate(-50%, -50%)",
-              backgroundImage: `url(${fileUrl})`,
+              backgroundImage: getSafeCssBackgroundUrl(fileUrl),
               backgroundRepeat: "no-repeat",
               backgroundSize: `${zoomScale * 100}%`,
               backgroundPosition: `${zoomPos.percentX}% ${zoomPos.percentY}%`,
@@ -835,7 +841,7 @@ function VideoAttachmentItem({
 
           {/* Open Link in New Tab */}
           <a
-            href={fileUrl}
+            href={getSafeHref(fileUrl)}
             target="_blank"
             rel="noopener noreferrer"
             className="p-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors inline-flex items-center"
@@ -926,7 +932,7 @@ function VideoAttachmentItem({
               <div className="p-6 text-center text-xs text-white/80 space-y-2">
                 <p>Unable to load video player for this URL directly.</p>
                 <a
-                  href={fileUrl}
+                  href={getSafeHref(fileUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-semibold"
@@ -1072,9 +1078,9 @@ function DocumentAttachmentItem({
             <span>{resource.description ? "Edit Caption" : "Add Caption"}</span>
           </button>
 
-          {fileUrl && (
+          {fileUrl && getSafeHref(fileUrl) !== "#" && (
             <a
-              href={fileUrl}
+              href={getSafeHref(fileUrl)}
               target="_blank"
               rel="noopener noreferrer"
               download

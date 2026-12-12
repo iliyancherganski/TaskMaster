@@ -11,6 +11,11 @@ import {
   IdeaStringTension,
 } from "@/types/idea-board.types";
 import { supabase, isSupabaseConfigured } from "./supabase/client";
+import {
+  validateUploadFile,
+  buildSafeStoragePath,
+  MAX_INLINE_DATA_URL_BYTES,
+} from "./security";
 
 const STORAGE_KEY_PREFIX = "taskmaster_idea_board_";
 const DEFAULT_BOARD_KEY = "taskmaster_idea_board_default";
@@ -1095,10 +1100,14 @@ export async function deleteSubboard(
  * Uploads to Supabase Storage ('idea-attachments' or 'task-attachments') with fallback to base64.
  */
 export async function uploadIdeaAttachment(file: File): Promise<string> {
+  const fileCheck = validateUploadFile(file);
+  if (!fileCheck.valid) {
+    throw new Error(fileCheck.error || "File upload rejected for security reasons.");
+  }
+
   if (isSupabaseConfigured) {
     try {
-      const fileExt = file.name.split(".").pop() || "png";
-      const filePath = `ideas/${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
+      const filePath = buildSafeStoragePath("ideas", file.name);
 
       let bucketName = "idea-attachments";
       let { error: uploadError } = await supabase.storage
@@ -1124,6 +1133,11 @@ export async function uploadIdeaAttachment(file: File): Promise<string> {
     } catch (err) {
       console.warn("Supabase idea attachment upload failed, falling back to data URL:", err);
     }
+  }
+
+  // Avoid encoding oversized files (> 5 MB) into localStorage base64 strings
+  if (file.size > MAX_INLINE_DATA_URL_BYTES) {
+    return URL.createObjectURL(file);
   }
 
   // Fallback: Read as base64 Data URL

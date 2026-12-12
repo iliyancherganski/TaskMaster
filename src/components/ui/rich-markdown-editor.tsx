@@ -40,6 +40,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { MarkdownRenderer } from "./markdown-renderer";
+import { normalizeExternalUrl } from "@/lib/security";
 import { ResourceWithFiles } from "@/types/database.types";
 
 interface RichMarkdownEditorProps {
@@ -355,22 +356,28 @@ export function RichMarkdownEditor({
 
   // Insert or wrap with Hyperlink (either [text](url) or <a href="url">text</a>)
   const handleApplyLink = () => {
-    let cleanUrl = linkUrl.trim();
-    if (!cleanUrl) return;
-    if (
-      !cleanUrl.startsWith("http://") &&
-      !cleanUrl.startsWith("https://") &&
-      !cleanUrl.startsWith("mailto:") &&
-      !cleanUrl.startsWith("#")
-    ) {
-      cleanUrl = `https://${cleanUrl}`;
+    const rawTrimmed = linkUrl.trim();
+    if (!rawTrimmed) return;
+
+    const normalized = normalizeExternalUrl(rawTrimmed, { allowHash: true });
+    if (!normalized.url) {
+      alert(normalized.error || "Please enter a valid http:// or https:// URL.");
+      return;
     }
+    const cleanUrl = normalized.url;
+
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 
     const displayText = linkText.trim() || cleanUrl;
     const snippet =
       linkFormat === "html"
-        ? `<a href="${cleanUrl}">${displayText}</a>`
-        : `[${displayText}](${cleanUrl})`;
+        ? `<a href="${escapeHtml(cleanUrl)}">${escapeHtml(displayText)}</a>`
+        : `[${displayText.replace(/[\[\]]/g, "")}](${cleanUrl.replace(/[()]/g, encodeURIComponent)})`;
 
     const textarea = textareaRef.current;
     if (textarea) {

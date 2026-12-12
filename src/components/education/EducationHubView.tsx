@@ -38,6 +38,7 @@ import {
   Share2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getSafeHref } from "@/lib/security";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -869,9 +870,9 @@ export function EducationHubView({
 
                       {/* Material Title */}
                       <div>
-                        {material.url ? (
+                        {material.url && getSafeHref(material.url) !== "#" ? (
                           <a
-                            href={material.url}
+                            href={getSafeHref(material.url)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="font-bold text-sm text-foreground hover:text-primary transition-colors flex items-start justify-between gap-1.5 leading-snug"

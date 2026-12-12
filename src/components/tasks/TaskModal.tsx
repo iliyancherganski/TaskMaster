@@ -59,6 +59,7 @@ import {
   addMediaLinkAttachment,
 } from "@/lib/supabase/actions";
 import { getInitials } from "@/lib/utils";
+import { getSafeHref, getSafeMediaSrc } from "@/lib/security";
 import { AttachMaterialModal } from "@/components/education/AttachMaterialModal";
 import { getMaterialTypeMeta } from "@/components/education/MaterialModal";
 import {
@@ -2116,9 +2117,9 @@ export function TaskModal({
                                 )}
                               </button>
 
-                              {mat.url && (
+                              {mat.url && getSafeHref(mat.url) !== "#" && (
                                 <a
-                                  href={mat.url}
+                                  href={getSafeHref(mat.url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
@@ -2200,7 +2201,7 @@ export function TaskModal({
                                     preload="metadata"
                                     className="h-full w-full bg-black object-contain"
                                   >
-                                    <source src={mat.url} />
+                                    <source src={getSafeMediaSrc(mat.url)} />
                                     Your browser does not support the video tag.
                                   </video>
                                 ) : (
@@ -2208,7 +2209,7 @@ export function TaskModal({
                                     <AlertTriangle className="h-8 w-8 text-amber-500 mb-2" />
                                     <p>Unable to load video player directly.</p>
                                     <a
-                                      href={mat.url}
+                                      href={getSafeHref(mat.url)}
                                       target="_blank"
                                       rel="noopener noreferrer"
                                       className="mt-2 inline-flex items-center gap-1 text-primary hover:underline font-semibold"
@@ -2262,9 +2263,9 @@ export function TaskModal({
                             )}
                           </div>
 
-                          {mat.url ? (
+                          {mat.url && getSafeHref(mat.url) !== "#" ? (
                             <a
-                              href={mat.url}
+                              href={getSafeHref(mat.url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="font-semibold text-foreground hover:text-primary transition-colors line-clamp-1 flex items-center gap-1"
